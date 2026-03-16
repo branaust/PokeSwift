@@ -171,7 +171,13 @@ float spiralIntroMask(float2 uv, float progress, float amount, float2 aspectScal
     float safeScale = max(pixelScale, 1.0);
     float3 sourceColor = float3(currentColor.rgb);
     float luminance = clamp(dot(sourceColor, float3(0.299, 0.587, 0.114)), 0.0, 1.0);
-    float3 shaded = paletteForPreset(luminance, preset);
+
+    // Pixels that are already colorized (GBC palette applied at image-processing time)
+    // have non-trivial saturation — pass them through without palette remapping.
+    float maxCh = max(sourceColor.r, max(sourceColor.g, sourceColor.b));
+    float minCh = min(sourceColor.r, min(sourceColor.g, sourceColor.b));
+    float saturation = (maxCh > 0.02) ? (maxCh - minCh) / maxCh : 0.0;
+    float3 shaded = (saturation > 0.12) ? sourceColor : paletteForPreset(luminance, preset);
 
     float2 cellFraction = fract(position / safeScale) - 0.5;
     shaded = applyLCDCell(shaded, cellFraction, preset);
@@ -223,7 +229,12 @@ float spiralIntroMask(float2 uv, float progress, float amount, float2 aspectScal
     float2 cellFraction = fract(position / safeScale) - 0.5;
     float3 sourceColor = float3(sampledColor.rgb);
     float luminance = clamp(dot(sourceColor, float3(0.299, 0.587, 0.114)), 0.0, 1.0);
-    float3 shaded = paletteForPreset(luminance, preset);
+
+    // Pass pre-colorized pixels through without palette remapping.
+    float maxChB = max(sourceColor.r, max(sourceColor.g, sourceColor.b));
+    float minChB = min(sourceColor.r, min(sourceColor.g, sourceColor.b));
+    float saturationB = (maxChB > 0.02) ? (maxChB - minChB) / maxChB : 0.0;
+    float3 shaded = (saturationB > 0.12) ? sourceColor : paletteForPreset(luminance, preset);
 
     shaded = applyLCDCell(shaded, cellFraction, preset);
 

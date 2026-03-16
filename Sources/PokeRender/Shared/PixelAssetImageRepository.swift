@@ -111,9 +111,10 @@ enum PixelAssetImageProcessing {
     static func processImage(
         _ image: CGImage,
         whiteIsTransparent: Bool,
-        renderMode: PixelAssetRenderMode
+        renderMode: PixelAssetRenderMode,
+        palette: PokemonColorPalette? = nil
     ) -> CGImage? {
-        let processedImage: CGImage
+        var processedImage: CGImage
         if whiteIsTransparent {
             guard let maskedImage = PixelAssetMasking.applyWhiteTransparencyMask(to: image) else {
                 return nil
@@ -121,6 +122,13 @@ enum PixelAssetImageProcessing {
             processedImage = maskedImage
         } else {
             processedImage = image
+        }
+
+        if let palette {
+            guard let colorized = applyGBCPalette(palette, to: processedImage) else {
+                return nil
+            }
+            processedImage = colorized
         }
 
         switch renderMode {
@@ -131,6 +139,67 @@ enum PixelAssetImageProcessing {
         case .battlePokemonBack:
             return normalizedBattleBackSprite(processedImage)
         }
+    }
+
+    /// Remaps the 4 grayscale luminance levels of a sprite to GBC palette colors.
+    /// Expects an RGBA image (output of applyWhiteTransparencyMask or a plain RGBA source).
+    private static func applyGBCPalette(_ palette: PokemonColorPalette, to image: CGImage) -> CGImage? {
+        let width = image.width
+        let height = image.height
+        let bytesPerPixel = 4
+        let bytesPerRow = width * bytesPerPixel
+        var pixels = [UInt8](repeating: 0, count: width * height * bytesPerPixel)
+
+        guard let context = CGContext(
+            data: &pixels,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+
+        context.interpolationQuality = .none
+        context.setShouldAntialias(false)
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+        for i in 0..<(width * height) {
+            let base = i * bytesPerPixel
+            guard pixels[base + 3] > 0 else { continue }
+
+            // Luminance of the current pixel (grayscale input, so R==G==B)
+            let lum = pixels[base]
+
+            let color: (r: UInt8, g: UInt8, b: UInt8)
+            switch lum {
+            case 0...50:   color = palette.darkest
+            case 51...120: color = palette.dark
+            case 121...200: color = palette.light
+            default:       color = palette.lightest
+            }
+
+            pixels[base]     = color.r
+            pixels[base + 1] = color.g
+            pixels[base + 2] = color.b
+            // alpha unchanged
+        }
+
+        let data = Data(pixels) as CFData
+        guard let provider = CGDataProvider(data: data) else { return nil }
+        return CGImage(
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            bytesPerRow: bytesPerRow,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: false,
+            intent: .defaultIntent
+        )
     }
 
     private static func centeredOnBattleCanvas(_ image: CGImage) -> CGImage? {
@@ -211,15 +280,17 @@ actor PixelAssetImageRepository {
         case asset(
             path: String,
             whiteIsTransparent: Bool,
-            renderMode: PixelAssetRenderMode
+            renderMode: PixelAssetRenderMode,
+            palette: PokemonColorPalette?
         )
 
-        init(url: URL, whiteIsTransparent: Bool, renderMode: PixelAssetRenderMode) {
+        init(url: URL, whiteIsTransparent: Bool, renderMode: PixelAssetRenderMode, palette: PokemonColorPalette?) {
             let path = url.standardizedFileURL.path
             self = .asset(
                 path: path,
                 whiteIsTransparent: whiteIsTransparent,
-                renderMode: renderMode
+                renderMode: renderMode,
+                palette: palette
             )
         }
     }
@@ -237,12 +308,14 @@ actor PixelAssetImageRepository {
     func image(
         for url: URL,
         whiteIsTransparent: Bool,
-        renderMode: PixelAssetRenderMode
+        renderMode: PixelAssetRenderMode,
+        palette: PokemonColorPalette? = nil
     ) async -> CGImage? {
         let key = CacheKey(
             url: url,
             whiteIsTransparent: whiteIsTransparent,
-            renderMode: renderMode
+            renderMode: renderMode,
+            palette: palette
         )
 
         if let cached = cachedImages[key] {
@@ -262,7 +335,8 @@ actor PixelAssetImageRepository {
             Self.loadImage(
                 for: url,
                 whiteIsTransparent: whiteIsTransparent,
-                renderMode: renderMode
+                renderMode: renderMode,
+                palette: palette
             )
         }
         inFlightLoads[key] = task
@@ -276,7 +350,8 @@ actor PixelAssetImageRepository {
     nonisolated static func loadImage(
         for url: URL,
         whiteIsTransparent: Bool,
-        renderMode: PixelAssetRenderMode
+        renderMode: PixelAssetRenderMode,
+        palette: PokemonColorPalette? = nil
     ) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
@@ -286,7 +361,8 @@ actor PixelAssetImageRepository {
         return PixelAssetImageProcessing.processImage(
             image,
             whiteIsTransparent: whiteIsTransparent,
-            renderMode: renderMode
+            renderMode: renderMode,
+            palette: palette
         )
     }
 }

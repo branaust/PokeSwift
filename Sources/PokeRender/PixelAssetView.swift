@@ -6,6 +6,7 @@ public struct PixelAssetView: View {
     private let label: String
     private let whiteIsTransparent: Bool
     private let renderMode: PixelAssetRenderMode
+    private let palette: PokemonColorPalette?
     @State private var renderedImage: CGImage?
     @State private var didAttemptLoad = false
 
@@ -13,12 +14,14 @@ public struct PixelAssetView: View {
         url: URL,
         label: String,
         whiteIsTransparent: Bool = false,
-        renderMode: PixelAssetRenderMode = .standard
+        renderMode: PixelAssetRenderMode = .standard,
+        palette: PokemonColorPalette? = nil
     ) {
         self.url = url
         self.label = label
         self.whiteIsTransparent = whiteIsTransparent
         self.renderMode = renderMode
+        self.palette = palette
     }
 
     public var body: some View {
@@ -54,7 +57,8 @@ public struct PixelAssetView: View {
             let image = await PixelAssetImageRepository.shared.image(
                 for: url,
                 whiteIsTransparent: whiteIsTransparent,
-                renderMode: renderMode
+                renderMode: renderMode,
+                palette: palette
             )
             guard Task.isCancelled == false else { return }
             renderedImage = image
@@ -63,14 +67,15 @@ public struct PixelAssetView: View {
     }
 
     private var taskID: String {
-        "\(url.standardizedFileURL.path)|\(whiteIsTransparent)|\(String(describing: renderMode))"
+        "\(url.standardizedFileURL.path)|\(whiteIsTransparent)|\(String(describing: renderMode))|\(String(describing: palette))"
     }
 
     private var syncProcessedImage: CGImage? {
         PixelAssetImageRepository.loadImage(
             for: url,
             whiteIsTransparent: whiteIsTransparent,
-            renderMode: renderMode
+            renderMode: renderMode,
+            palette: palette
         )
     }
 }

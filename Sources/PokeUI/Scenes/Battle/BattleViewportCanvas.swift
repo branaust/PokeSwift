@@ -95,7 +95,8 @@ struct BattleViewportCanvas: View {
                     url: enemySpriteURL,
                     label: enemyPokemon.displayName,
                     whiteIsTransparent: true,
-                    renderMode: .battlePokemonFront
+                    renderMode: .battlePokemonFront,
+                    palette: PokemonGBCPalettes.palette(for: enemyPokemon.speciesID)
                 )
                 .frame(width: layout.enemySpriteSize.width, height: layout.enemySpriteSize.height)
                 .scaleEffect(
@@ -138,7 +139,8 @@ struct BattleViewportCanvas: View {
                     url: playerSpriteURL,
                     label: playerPokemon.displayName,
                     whiteIsTransparent: true,
-                    renderMode: .battlePokemonBack
+                    renderMode: .battlePokemonBack,
+                    palette: PokemonGBCPalettes.palette(for: playerPokemon.speciesID)
                 )
                 .frame(width: layout.playerSpriteSize.width, height: layout.playerSpriteSize.height)
                 .scaleEffect(
